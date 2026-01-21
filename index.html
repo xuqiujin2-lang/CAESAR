@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>留学英语Pro - 10000词记忆系统</title>
+    <style>
+        :root {
+            --primary: #4A90E2;
+            --bg: #F5F7FA;
+            --card: #FFFFFF;
+            --text: #2C3E50;
+            --success: #2ECC71;
+            --danger: #E74C3C;
+        }
+
+        body {
+            background-color: var(--bg);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* 手机端顶部状态栏 */
+        .status-bar {
+            width: 100%;
+            background: var(--card);
+            padding: 15px 0;
+            display: flex;
+            justify-content: space-around;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            font-size: 13px;
+        }
+
+        .status-item b { color: var(--primary); font-size: 16px; }
+
+        /* 核心卡片容器 */
+        .app-container {
+            flex: 1;
+            width: 90%;
+            max-width: 400px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 20px;
+        }
+
+        .word-card {
+            background: var(--card);
+            border-radius: 30px;
+            padding: 40px 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.08);
+            text-align: center;
+            min-height: 380px;
+            display: flex;
+            flex-direction: column;
+            transition: all 0.3s ease;
+        }
+
+        #word { font-size: 48px; margin: 0; color: var(--text); letter-spacing: -1px; }
+        #pron { color: #95A5A6; font-size: 18px; margin: 10px 0; }
+        #tag { 
+            display: inline-block; 
+            padding: 4px 12px; 
+            background: #E1F5FE; 
+            color: #01579B; 
+            border-radius: 50px; 
+            font-size: 12px;
+            margin-bottom: 20px;
+        }
+
+        /* 释义遮罩 */
+        .meaning-zone {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .blur-effect {
+            filter: blur(15px);
+            background: #F8F9FA;
+            color: transparent !important;
+            transition: all 0.4s;
+        }
+
+        #meaning { font-size: 22px; font-weight: 500; padding: 10px; }
+        #sentence { font-size: 15px; color: #7F8C8D; margin-top: 15px; line-height: 1.4; }
+
+        /* 交互按钮 */
+        .controls { width: 100%; margin-bottom: 30px; }
+        .btn {
+            border: none;
+            border-radius: 20px;
+            padding: 18px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            transition: 0.2s;
+        }
+
+        .btn-show { background: var(--primary); color: white; box-shadow: 0 8px 20px rgba(74,144,226,0.3); }
+        
+        .srs-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 12px;
+        }
+
+        .srs-btn { font-size: 15px; padding: 15px 5px; color: white; }
+        .bg-red { background: var(--danger); }
+        .bg-orange { background: var(--warning, #f39c12); }
+        .bg-green { background: var(--success); }
+
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="status-bar">
+        <div class="status-item">掌握 <b id="stat-learned">0</b></div>
+        <div class="status-item">待复习 <b id="stat-review">0</b></div>
+    </div>
+
+    <div class="app-container">
+        <div class="word-card" id="main-card">
+            <div><span id="tag">留学生活</span></div>
+            <h1 id="word" onclick="speak()">Loading...</h1>
+            <p id="pron">/ /</p>
+            
+            <div class="meaning-zone">
+                <div id="meaning" class="blur-effect">点击下方显示答案</div>
+                <div id="sentence" class="hidden"></div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="show-btn" class="btn btn-show" onclick="reveal()">查看释义 (Space)</button>
+            <div id="srs-btns" class="srs-group hidden">
+                <button class="btn srs-btn bg-red" onclick="handleSRS(1)">生疏</button>
+                <button class="btn srs-btn bg-orange" onclick="handleSRS(3)">模糊</button>
+                <button class="btn srs-btn bg-green" onclick="handleSRS(5)">认识</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // 算法核心配置
+    let vocabulary = []; // 存放10000词
+    let currentIdx = 0;
+    let progress = JSON.parse(localStorage.getItem('edu_pro_data')) || {};
+
+    // 1. 初始化数据
+    async function init() {
+        try {
+            // 这里替换为你真实的 data.json 路径
+            const res = await fetch('data.json');
+            vocabulary = await res.json();
+        } catch (e) {
+            // 如果读取不到外部文件，使用内置模拟数据
+            vocabulary = [
+                {w:"Orientation", p:"/ˌɔːriənˈteɪʃn/", m:"n. 新生导向会", c:"留学生活", s:"The orientation starts at 9 AM."},
+                {w:"Plagiarism", p:"/ˈpleɪdʒər/", m:"n. 抄袭", c:"学术常用", s:"Plagiarism leads to expulsion."},
+                {w:"Lease", p:"/liːs/", m:"n. 租约", c:"日常使用", s:"Read the lease carefully."}
+            ];
+        }
+        updateStats();
+        pickNextWord();
+    }
+
+    // 2. 抽词逻辑 (基于时间戳的记忆算法)
+    function pickNextWord() {
+        const now = Date.now();
+        // 查找由于过期需要复习的词
+        let due = vocabulary.filter(v => progress[v.w] && progress[v.w].next < now);
+        
+        if (due.length > 0) {
+            currentWord = due[Math.floor(Math.random() * due.length)];
+        } else {
+            // 否则学新词
+            currentWord = vocabulary.find(v => !progress[v.w]) || vocabulary[0];
+        }
+        render();
+    }
+
+    function render() {
+        document.getElementById('word').innerText = currentWord.w;
+        document.getElementById('pron').innerText = currentWord.p;
+        document.getElementById('meaning').innerText = currentWord.m;
+        document.getElementById('tag').innerText = currentWord.c || "雅思词汇";
+        document.getElementById('sentence').innerText = currentWord.s || "";
+        
+        document.getElementById('meaning').classList.add('blur-effect');
+        document.getElementById('sentence').classList.add('hidden');
+        document.getElementById('srs-btns').classList.add('hidden');
+        document.getElementById('show-btn').classList.remove('hidden');
+    }
+
+    function reveal() {
+        document.getElementById('meaning').classList.remove('blur-effect');
+        document.getElementById('sentence').classList.remove('hidden');
+        document.getElementById('srs-btns').classList.remove('hidden');
+        document.getElementById('show-btn').classList.add('hidden');
+        speak();
+    }
+
+    // 3. SRS 记忆算法核心
+    function handleSRS(grade) {
+        const id = currentWord.w;
+        if (!progress[id]) progress[id] = { reps: 0, interval: 1 };
+        
+        let p = progress[id];
+        if (grade < 3) {
+            p.interval = 1; // 重新开始
+            p.reps = 0;
+        } else {
+            p.reps++;
+            p.interval = Math.ceil(p.interval * (grade === 5 ? 2.4 : 1.5));
+        }
+        
+        p.next = Date.now() + (p.interval * 24 * 60 * 60 * 1000);
+        localStorage.setItem('edu_pro_data', JSON.stringify(progress));
+        
+        updateStats();
+        pickNextWord();
+    }
+
+    function updateStats() {
+        const learned = Object.keys(progress).length;
+        document.getElementById('stat-learned').innerText = learned;
+        const now = Date.now();
+        const due = Object.values(progress).filter(x => x.next < now).length;
+        document.getElementById('stat-review').innerText = due;
+    }
+
+    function speak() {
+        const u = new SpeechSynthesisUtterance(currentWord.w);
+        u.lang = 'en-US';
+        speechSynthesis.speak(u);
+    }
+
+    // 键盘支持
+    window.addEventListener('keydown', e => {
+        if (e.code === 'Space') reveal();
+        if (['1','2','3'].includes(e.key)) handleSRS(e.key === '1' ? 1 : e.key === '2' ? 3 : 5);
+    });
+
+    init();
+</script>
+</body>
+</html>
